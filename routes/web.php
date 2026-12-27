@@ -11,6 +11,8 @@ use App\Http\Controllers\Dokter\JadwalPeriksaController;
 use App\Http\Controllers\Pasien\PoliController;
 use App\Http\Controllers\Dokter\PeriksaPasienController;
 use App\Http\Controllers\Dokter\RiwayatPasienController;
+use App\Http\Controllers\Pasien\RiwayatController;
+use App\Http\Controllers\ProfileController;
 
 
 
@@ -26,15 +28,31 @@ Route::post('/register', [AuthController::class, 'register'])->name('register');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 
+// Profile & ganti password — dapat diakses semua role (admin, dokter, pasien)
+Route::middleware('auth')->group(function () {
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
+});
+
+
 Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
     Route::get('/dashboard', function () {
         return view('admin.dashboard');
     })->name('admin.dashboard');
 
     Route::resource('polis', AdminPoliController::class);
+    Route::get('dokter/export/excel', [DokterController::class, 'exportExcel'])->name('dokter.export.excel');
+    Route::get('dokter/export/pdf', [DokterController::class, 'exportPdf'])->name('dokter.export.pdf');
     Route::resource('dokter', DokterController::class);
+
+    Route::get('pasien/export/excel', [PasienController::class, 'exportExcel'])->name('pasien.export.excel');
+    Route::get('pasien/export/pdf', [PasienController::class, 'exportPdf'])->name('pasien.export.pdf');
     Route::resource('pasien', PasienController::class);
+
+    Route::get('obat/export/excel', [ObatController::class, 'exportExcel'])->name('obat.export.excel');
+    Route::get('obat/export/pdf', [ObatController::class, 'exportPdf'])->name('obat.export.pdf');
     Route::resource('obat', ObatController::class);
+
 });
 
 
@@ -67,4 +85,7 @@ Route::middleware(['auth', 'role:pasien'])->prefix('pasien')->group(function () 
 
     Route::post('/daftar', [PoliController::class, 'submit'])
         ->name('pasien.daftar.submit');
+
+    Route::get('/riwayat', [RiwayatController::class, 'index'])->name('pasien.riwayat.index');
+    Route::get('/riwayat/{id}', [RiwayatController::class, 'show'])->name('pasien.riwayat.show');
 });

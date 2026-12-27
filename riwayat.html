@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Riwayat Pendaftaran</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Instrument+Serif:ital@0;1&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css">
+    <link rel="preload" as="style" href="http://127.0.0.1:8765/build/assets/app-PQpTwac1.css" /><link rel="modulepreload" as="script" href="http://127.0.0.1:8765/build/assets/app-BvRk9kiK.js" /><link rel="stylesheet" href="http://127.0.0.1:8765/build/assets/app-PQpTwac1.css" /><script type="module" src="http://127.0.0.1:8765/build/assets/app-BvRk9kiK.js"></script><script id="browser-logger-active">
+(function() {
+    const ENDPOINT = 'http://127.0.0.1:8765/_boost/browser-logs';
+    const logQueue = [];
+    let flushTimeout = null;
+    const captureTypes = ["error","warning","info","log","debug","table"];
+
+    console.log('🔍 Browser logger active (MCP server detected). Posting to: ' + ENDPOINT);
+
+    // Store original console methods
+    const originalConsole = {
+        log: console.log,
+        debug: console.debug,
+        info: console.info,
+        error: console.error,
+        warn: console.warn,
+        table: console.table
+    };
+
+    // Walk own enumerable keys so JSON.stringify cannot auto-invoke a proxy fake toJSON (e.g. Livewire's `$wire`) and fire a real request.
+    function toSafeValue(value, seen) {
+        if (value === null || typeof value !== 'object') {
+            return value;
+        }
+        if (value instanceof Error) {
+            return { name: value.name, message: value.message, stack: value.stack };
+        }
+        // Date has no own enumerable keys, so the walk below would collapse it to {}.
+        if (value instanceof Date) {
+            return value.toISOString();
+        }
+        if (seen.has(value)) {
+            return '[Circular]';
+        }
+        seen.add(value);
+        if (Array.isArray(value)) {
+            return value.map((item) => toSafeValue(item, seen));
+        }
+        const plain = {};
+        for (const key of Object.keys(value)) {
+            if (key === 'toJSON') continue;
+            try {
+                plain[key] = toSafeValue(value[key], seen);
+            } catch (e) {
+                plain[key] = '[Unreadable]';
+            }
+        }
+        return plain;
+    }
+
+    // Helper to safely stringify values
+    function safeStringify(obj) {
+        return JSON.stringify(toSafeValue(obj, new WeakSet()));
+    }
+
+    // Normalize log type for consistency (e.g., 'warn' to 'warning')
+    function normalizeType(type) {
+        return type === 'warn' ? 'warning' : type;
+    }
+
+    // Determine if a log type should be captured based on configured levels
+    function shouldCapture(type) {
+        return captureTypes.includes(normalizeType(type));
+    }
+
+    // Batch and send logs
+    function flushLogs() {
+        if (logQueue.length === 0) return;
+
+        const batch = logQueue.splice(0, logQueue.length);
+
+        fetch(ENDPOINT, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({ logs: batch })
+        }).catch(err => {
+            // Silently fail to avoid infinite loops
+            originalConsole.error('Failed to send logs:', err);
+        });
+    }
+
+    // Debounced flush (100ms)
+    function scheduleFlush() {
+        if (flushTimeout) clearTimeout(flushTimeout);
+        flushTimeout = setTimeout(flushLogs, 100);
+    }
+
+    // Intercept console methods
+    ['log', 'debug', 'info', 'error', 'warn', 'table'].forEach(method => {
+        console[method] = function(...args) {
+            // Call original method
+            originalConsole[method].apply(console, args);
+
+            // Capture log data
+            try {
+                if (!shouldCapture(method)) {
+                    return;
+                }
+
+                logQueue.push({
+                    type: method,
+                    timestamp: new Date().toISOString(),
+                    data: args.map(arg => {
+                        try {
+                            return typeof arg === 'object' ? JSON.parse(safeStringify(arg)) : arg;
+                        } catch (e) {
+                            return String(arg);
+                        }
+                    }),
+                    url: window.location.href,
+                    userAgent: navigator.userAgent
+                });
+
+                scheduleFlush();
+            } catch (e) {
+                // Fail silently
+            }
+        };
+    });
+
+    // Global error handlers for uncaught errors
+    const originalOnError = window.onerror;
+    window.onerror = function boostErrorHandler(errorMsg, url, lineNumber, colNumber, error) {
+        try {
+            if (shouldCapture('error')) {
+                logQueue.push({
+                    type: 'uncaught_error',
+                    timestamp: new Date().toISOString(),
+                    data: [{
+                        message: errorMsg,
+                        filename: url,
+                        lineno: lineNumber,
+                        colno: colNumber,
+                        error: error ? {
+                            name: error.name,
+                            message: error.message,
+                            stack: error.stack
+                        } : null
+                    }],
+                    url: window.location.href,
+                    userAgent: navigator.userAgent
+                });
+
+                scheduleFlush();
+            }
+
+        } catch (e) {
+            // Fail silently
+        }
+
+        // Call original handler if it exists
+        if (originalOnError && typeof originalOnError === 'function') {
+            return originalOnError(errorMsg, url, lineNumber, colNumber, error);
+        }
+
+        // Let the error continue to propagate
+        return false;
+    }
+    window.addEventListener('error', (event) => {
+        try {
+            if (!shouldCapture('error')) {
+                return false;
+            }
+
+            logQueue.push({
+                type: 'window_error',
+                timestamp: new Date().toISOString(),
+                data: [{
+                    message: event.message,
+                    filename: event.filename,
+                    lineno: event.lineno,
+                    colno: event.colno,
+                    error: event.error ? {
+                        name: event.error.name,
+                        message: event.error.message,
+                        stack: event.error.stack
+                    } : null
+                }],
+                url: window.location.href,
+                userAgent: navigator.userAgent
+            });
+
+            scheduleFlush();
+        } catch (e) {
+            // Fail silently
+        }
+
+        // Let the error continue to propagate
+        return false;
+    });
+    window.addEventListener('unhandledrejection', (event) => {
+        try {
+            if (!shouldCapture('error')) {
+                return false;
+            }
+
+            logQueue.push({
+                type: 'error',
+                timestamp: new Date().toISOString(),
+                data: [{
+                    message: 'Unhandled Promise Rejection',
+                    reason: toSafeValue(event.reason, new WeakSet())
+                }],
+                url: window.location.href,
+                userAgent: navigator.userAgent
+            });
+
+            scheduleFlush();
+        } catch (e) {
+            // Fail silently
+        }
+
+        // Let the rejection continue to propagate
+        return false;
+    });
+
+    // Flush on page unload
+    window.addEventListener('beforeunload', () => {
+        if (logQueue.length > 0) {
+            navigator.sendBeacon(ENDPOINT, JSON.stringify({ logs: logQueue }));
+        }
+    });
+})();
+</script>
+</head>
+
+<body>
+
+    <div class="app-wrapper">
+
+        
+        <div id="appSidebar" class="sidebar-fixed">
+            <aside class="w-full bg-transparent text-slate-300 flex flex-col min-h-screen">
+
+    
+    <div class="px-5 py-5 border-b border-white/10">
+        <div class="flex items-center gap-3">
+            <img src="http://127.0.0.1:8765/images/logo-bengkot.png" class="w-10 h-10 rounded-xl object-cover">
+
+            <div>
+                <div class="font-bold text-white text-lg leading-tight">
+                    Poliklinik
+                </div>
+
+                                <span
+                    class="text-[10px] font-bold uppercase tracking-wider bg-amber-400/20 text-amber-300 border border-amber-400/30 px-2 py-0.5 rounded-md">
+                    Pasien
+                </span>
+                            </div>
+        </div>
+    </div>
+
+
+    
+    <div class="flex-1 overflow-y-auto px-3 py-4">
+
+        
+
+        
+        
+
+        
+        
+        <p class="text-xs font-bold uppercase tracking-widest text-indigo-400 px-3 mb-3">
+            Menu Pasien
+        </p>
+
+        <div class="space-y-1">
+
+            <a href="http://127.0.0.1:8765/pasien/dashboard"
+                class="flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm transition-all duration-200 text-slate-300 hover:bg-white/10 hover:text-white">
+                <i class="fas fa-house-medical w-4 text-center"></i>
+                Dashboard Pasien
+            </a>
+
+            <a href="http://127.0.0.1:8765/pasien/daftar"
+                class="flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm transition-all duration-200text-slate-300 hover:bg-white/10 hover:text-white">
+                <i class="fas fa-house-medical w-4 text-center"></i>
+                Pendaftaran Periksa
+            </a>
+
+            <a href="http://127.0.0.1:8765/pasien/riwayat"
+                class="flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm transition-all duration-200 bg-gradient-to-r from-white/20 to-white/5 text-white font-semibold border border-indigo-400 border-2">
+                <i class="fas fa-clock-rotate-left w-4 text-center"></i>
+                Riwayat Pendaftaran
+            </a>
+
+
+        </div>
+        
+
+        
+        
+        
+        <p class="text-xs font-bold uppercase tracking-widest text-indigo-400 px-3 mt-6 mb-3">
+            Akun
+        </p>
+
+        <div class="space-y-1">
+            <a href="http://127.0.0.1:8765/profile"
+                class="flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm transition-all duration-200 text-slate-300 hover:bg-white/10 hover:text-white">
+                <i class="fas fa-user-gear w-4 text-center"></i>
+                Profile & Password
+            </a>
+        </div>
+
+    </div>
+
+
+    
+    <div class="p-4 border-t border-white/10">
+        <form method="POST" action="/logout">
+            <input type="hidden" name="_token" value="YHcrYpJMhaY8DXu5qkkkSVc5DVnESUV3a34hGmSz" autocomplete="off">            <button type="submit"
+                class="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-red-500 hover:bg-red-600 text-white text-sm font-semibold transition-all">
+                <i class="fas fa-right-from-bracket w-4"></i>
+                Keluar
+            </button>
+        </form>
+    </div>
+
+</aside>        </div>
+
+        
+        <div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar()"></div>
+
+        
+        <div class="main-content">
+
+            <header class="bg-base-100 border-b border-base-300 h-16 flex items-center px-6 gap-4 sticky top-0 z-30 shadow-sm">
+
+    
+    <button onclick="toggleSidebar()" class="btn btn-square btn-ghost lg:hidden">
+        <i data-lucide="menu" class="w-5 h-5"></i>
+    </button>
+
+    
+    <div class="flex-1">
+        <div class="flex items-center gap-2 text-sm">
+            <span class="text-base-content/50">Poliklinik</span>
+            <i data-lucide="chevron-right" class="w-4 h-4 text-base-content/30"></i>
+            <span class="font-semibold text-base-content">
+                Riwayat Pendaftaran
+            </span>
+        </div>
+    </div>
+
+    
+    <button onclick="toggleFullscreen()" class="btn btn-square btn-ghost">
+        <i id="fsIcon" class="fas fa-expand w-5 h-5"></i>
+    </button>
+
+    
+    <div class="flex items-center gap-3">
+
+        <div class="text-right hidden sm:block">
+            <div class="text-sm font-semibold leading-tight">
+                Pasien
+            </div>
+            <div class="text-xs text-base-content/50 leading-tight capitalize">
+                pasien
+            </div>
+        </div>
+
+        <div class="avatar">
+            <div class="w-10 h-10 rounded-full bg-primary text-primary-content flex items-center justify-center">
+                <span class="text-sm font-semibold leading-none">
+                    P
+                </span>
+            </div>
+        </div>
+    </div>
+
+</header>
+
+<script>
+    function toggleFullscreen() {
+        const icon = document.getElementById('fsIcon');
+
+        if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen();
+            icon.classList.remove('fa-expand');
+            icon.classList.add('fa-compress');
+        } else {
+            document.exitFullscreen();
+            icon.classList.remove('fa-compress');
+            icon.classList.add('fa-expand');
+        }
+    }
+</script>
+            <div class="main-scroll">
+
+                
+                
+                <div class="flex items-center justify-between mb-6">
+        <h2 class="text-2xl font-bold text-slate-800">
+            Riwayat Pendaftaran Poli
+        </h2>
+
+        <a href="http://127.0.0.1:8765/pasien/daftar" class="inline-flex items-center gap-2 px-5 py-2.5 bg-primary hover:bg-primary/90
+                  text-white rounded-xl text-sm font-semibold transition">
+            <i class="fas fa-plus text-sm"></i>
+            Daftar Poli
+        </a>
+    </div>
+
+    
+    <div class="card bg-base-100 shadow-md rounded-2 border">
+        <div class="card-body p-0">
+            <div class="overflow-x-auto">
+                <table class="table w-full">
+
+                    <thead class="bg-slate-100 text-slate-600 text-xs uppercase tracking-wider">
+                        <tr>
+                            <th class="px-6 py-4">No</th>
+                            <th class="px-6 py-4">Poli</th>
+                            <th class="px-6 py-4">Dokter</th>
+                            <th class="px-6 py-4">Jadwal</th>
+                            <th class="px-6 py-4">Tanggal Daftar</th>
+                            <th class="px-6 py-4 text-center">No. Antrian</th>
+                            <th class="px-6 py-4">Status</th>
+                            <th class="px-6 py-4 text-right">Aksi</th>
+                        </tr>
+                    </thead>
+
+                    <tbody class="text-sm text-slate-700">
+                                                                        <tr class="border-b border-slate-100 hover:bg-slate-50 transition">
+
+                            <td class="px-6 py-4 text-slate-500">1</td>
+
+                            <td class="px-6 py-4 font-semibold text-slate-800">
+                                -
+                            </td>
+
+                            <td class="px-6 py-4">
+                                Dokter
+                            </td>
+
+                            <td class="px-6 py-4">
+                                <div class="font-medium">Selasa</div>
+                                                                <div class="text-xs text-slate-500">
+                                    12:30
+                                    – 14:10
+                                </div>
+                                                            </td>
+
+                            <td class="px-6 py-4">
+                                03/11/2026
+                            </td>
+
+                            <td class="px-6 py-4 text-center">
+                                <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-indigo-100 text-indigo-700 font-bold">
+                                    2
+                                </span>
+                            </td>
+
+                            <td class="px-6 py-4">
+                                                                <span class="px-3 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-700">
+                                    Sudah Diperiksa
+                                </span>
+                                                            </td>
+
+                            <td class="px-6 py-4 text-right">
+                                                                <a href="http://127.0.0.1:8765/pasien/riwayat/2" class="inline-flex items-center gap-1 px-3 py-2
+                                    bg-primary hover:bg-primary/90 text-white rounded-lg text-xs font-semibold transition">
+                                    <i class="fas fa-eye text-xs"></i>
+                                    Detail
+                                </a>
+                                                            </td>
+
+                        </tr>
+                                                                        <tr class="border-b border-slate-100 hover:bg-slate-50 transition">
+
+                            <td class="px-6 py-4 text-slate-500">2</td>
+
+                            <td class="px-6 py-4 font-semibold text-slate-800">
+                                -
+                            </td>
+
+                            <td class="px-6 py-4">
+                                Dokter
+                            </td>
+
+                            <td class="px-6 py-4">
+                                <div class="font-medium">Selasa</div>
+                                                                <div class="text-xs text-slate-500">
+                                    12:30
+                                    – 14:10
+                                </div>
+                                                            </td>
+
+                            <td class="px-6 py-4">
+                                29/10/2026
+                            </td>
+
+                            <td class="px-6 py-4 text-center">
+                                <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-indigo-100 text-indigo-700 font-bold">
+                                    1
+                                </span>
+                            </td>
+
+                            <td class="px-6 py-4">
+                                                                <span class="px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-700">
+                                    Menunggu
+                                </span>
+                                                            </td>
+
+                            <td class="px-6 py-4 text-right">
+                                                                <span class="text-xs text-slate-400">—</span>
+                                                            </td>
+
+                        </tr>
+                                            </tbody>
+
+                </table>
+            </div>
+        </div>
+    </div>
+
+            </div>
+
+            <footer class="bg-base-100 border-t border-base-300 px-6 py-4">
+    <div class="flex flex-col md:flex-row items-center justify-between gap-2 text-sm">
+        <p class="text-base-content/60">
+            Copyright &copy; 2026 - All rights reserved by
+            <span class="font-semibold text-primary">Poliklinik</span>
+        </p>
+    </div>
+</footer>
+        </div>
+
+    </div>
+
+    <script>
+        function toggleSidebar() {
+            const sidebar = document.getElementById('appSidebar')
+            const overlay = document.getElementById('sidebarOverlay')
+
+            sidebar.classList.toggle('open')
+
+            overlay.style.display =
+                sidebar.classList.contains('open') ?
+                'block' :
+                'none'
+        }
+
+        function toggleFullscreen() {
+            const icon = document.getElementById('fsIcon')
+
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen()
+                icon.className = 'fas fa-compress'
+            } else {
+                document.exitFullscreen()
+                icon.className = 'fas fa-expand'
+            }
+        }
+    </script>
+
+    
+</body>
+
+</html>
